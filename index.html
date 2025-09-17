@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Currency Converter Advanced</title>
+
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      scroll-behavior: smooth;
+    }
+    section {
+      padding: 60px 0;
+    }
+  </style>
+</head>
+<body class="bg-light">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary fixed-top">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="#">
+      <i class="bi bi-currency-exchange"></i> ConverterApp
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link" href="#converter">Converter</a></li>
+        <li class="nav-item"><a class="nav-link" href="#history">History Chart</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- Converter Section -->
+<section id="converter" class="bg-light">
+  <div class="container mt-5 pt-5">
+    <div class="card shadow p-4">
+      <h3 class="text-center mb-4 text-primary">
+        <i class="bi bi-currency-exchange"></i> Currency Converter
+      </h3>
+
+      <!-- Amount Input -->
+      <div class="mb-3">
+        <label for="amount" class="form-label">Enter Amount</label>
+        <input type="number" class="form-control" id="amount" placeholder="Enter amount" required>
+      </div>
+
+      <!-- From Currency -->
+      <div class="mb-3">
+        <label for="fromCurrency" class="form-label">From</label>
+        <select class="form-select" id="fromCurrency">
+          <option value="USD">USD - US Dollar</option>
+          <option value="EUR">EUR - Euro</option>
+          <option value="INR" selected>INR - Indian Rupee</option>
+          <option value="GBP">GBP - British Pound</option>
+          <option value="JPY">JPY - Japanese Yen</option>
+        </select>
+      </div>
+
+      <!-- To Currency -->
+      <div class="mb-3">
+        <label for="toCurrency" class="form-label">To</label>
+        <select class="form-select" id="toCurrency">
+          <option value="USD" selected>USD - US Dollar</option>
+          <option value="EUR">EUR - Euro</option>
+          <option value="INR">INR - Indian Rupee</option>
+          <option value="GBP">GBP - British Pound</option>
+          <option value="JPY">JPY - Japanese Yen</option>
+        </select>
+      </div>
+
+      <!-- Convert Button -->
+      <div class="d-grid">
+        <button class="btn btn-success" id="convertBtn">
+          <i class="bi bi-arrow-repeat"></i> Convert
+        </button>
+      </div>
+
+      <!-- Result -->
+      <div class="mt-4 text-center">
+        <h5 id="result" class="text-secondary">Converted Amount will appear here</h5>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- History Section -->
+<section id="history" class="bg-white">
+  <div class="container">
+    <div class="card shadow p-4">
+      <h5 class="text-center text-info">📊 Exchange Rate Trend</h5>
+
+      <!-- Time Range Filter -->
+      <div class="d-flex justify-content-center mb-3">
+        <select id="timeRange" class="form-select w-auto">
+          <option value="7">Last 7 Days (Weekly)</option>
+          <option value="30">Last 30 Days (Monthly)</option>
+          <option value="365">Last 1 Year (Yearly)</option>
+        </select>
+      </div>
+
+      <canvas id="rateChart" height="100"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Custom JS -->
+<script>
+  let rateChart;
+
+  // Load Chart function
+ async function loadChart(fromCurrency, toCurrency) {
+  const days = document.getElementById("timeRange").value; 
+  const today = new Date();
+  const pastDate = new Date();
+  pastDate.setDate(today.getDate() - days);
+
+  const formatDate = (d) => d.toISOString().split("T")[0];
+  const start = formatDate(pastDate);
+  const end = formatDate(today);
+
+  try {
+    const url = `https://api.frankfurter.dev/v1/${start}..?from=${fromCurrency}&to=${toCurrency}`;
+    const response = await fetch(url);
+    const data = await response.json();
+
+    const labels = Object.keys(data.rates);
+    const values = labels.map(date => data.rates[date][toCurrency]);
+
+    let chartLabels = labels;
+    let chartValues = values;
+    let colors = [];
+
+    if (days == 365) {
+      // Yearly: Group by year
+      const yearlyData = {};
+      labels.forEach((date, i) => {
+        const year = new Date(date).getFullYear();
+        if (!yearlyData[year]) yearlyData[year] = [];
+        yearlyData[year].push(values[i]);
+      });
+
+      chartLabels = Object.keys(yearlyData);
+      chartValues = chartLabels.map(year => {
+        // take average of that year
+        const vals = yearlyData[year];
+        return vals.reduce((a, b) => a + b, 0) / vals.length;
+      });
+
+      // Compare year to year
+      colors = chartValues.map((val, i) => {
+        if (i === 0) return "blue";
+        return val > chartValues[i - 1] ? "green" : "red";
+      });
+    } else {
+      // Daily (weekly/monthly)
+      colors = values.map((val, i) => {
+        if (i === 0) return "blue";
+        return val > values[i - 1] ? "green" : "red";
+      });
+    }
+
+    if (rateChart) rateChart.destroy();
+
+    const ctx = document.getElementById("rateChart").getContext("2d");
+    rateChart = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: chartLabels,
+        datasets: [{
+          label: `${fromCurrency} to ${toCurrency}`,
+          data: chartValues,
+          backgroundColor: colors
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function(context) {
+                return `${context.raw.toFixed(2)}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { title: { display: true, text: days == 365 ? "Year" : "Date" } },
+          y: { title: { display: true, text: "Exchange Rate" } }
+        }
+      }
+    });
+  } catch (error) {
+    console.error("Error loading chart:", error);
+  }
+}
+
+  // Convert Button
+  document.getElementById("convertBtn").addEventListener("click", async function () {
+    const amount = document.getElementById("amount").value;
+    const fromCurrency = document.getElementById("fromCurrency").value;
+    const toCurrency = document.getElementById("toCurrency").value;
+    const resultDiv = document.getElementById("result");
+
+    if (!amount || amount <= 0) {
+      resultDiv.innerHTML = "<span class='text-danger'>⚠️ Please enter a valid amount.</span>";
+      return;
+    }
+
+    if (fromCurrency === toCurrency) {
+      resultDiv.innerHTML = `<span class="text-info">${amount} ${fromCurrency} = ${amount} ${toCurrency}</span>`;
+      return;
+    }
+
+    try {
+      const url = `https://api.frankfurter.dev/v1/latest?amount=${amount}&base=${fromCurrency}&symbols=${toCurrency}`;
+      const response = await fetch(url);
+      const data = await response.json();
+
+      if (data.rates && data.rates[toCurrency]) {
+        resultDiv.innerHTML = `<span class="text-success fw-bold">${amount} ${fromCurrency} = ${data.rates[toCurrency].toFixed(2)} ${toCurrency}</span>`;
+        loadChart(fromCurrency, toCurrency); // Load chart after conversion
+      } else {
+        resultDiv.innerHTML = "<span class='text-danger'>❌ Conversion failed. Try again.</span>";
+      }
+    } catch (error) {
+      resultDiv.innerHTML = "<span class='text-danger'>⚠️ Error fetching data. Check internet connection or inputs.</span>";
+    }
+  });
+
+  // Time Range Change
+  document.getElementById("timeRange").addEventListener("change", function() {
+    const fromCurrency = document.getElementById("fromCurrency").value;
+    const toCurrency = document.getElementById("toCurrency").value;
+    loadChart(fromCurrency, toCurrency);
+  });
+</script>
+</body>
+</html>
